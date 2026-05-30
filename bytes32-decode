@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# bytes32-decode: convert a 32-byte hex string into ASCII
+# Usage:
+#   bytes32-decode 0x4d616b657200000000000000000000000000000000000000000000000000000000
+#   echo 0x4d616b65720000... | bytes32-decode
+
+set -e
+
+input="${1:-}"
+if [ -z "$input" ]; then
+  if [ -t 0 ]; then
+    cat <<'EOF' >&2
+Usage: bytes32-decode <0xhex>
+       echo <0xhex> | bytes32-decode
+
+Decodes a 32-byte hex string into a printable ASCII string,
+trimming trailing zero bytes. Useful for old contracts that
+returned bytes32 instead of string for symbols/names.
+EOF
+    exit 1
+  fi
+  input=$(cat)
+fi
+
+# Strip optional 0x and any whitespace
+hex=$(echo "$input" | tr -d '[:space:]' | sed -E 's/^0[xX]//')
+
+# Validate length and content
+if ! echo "$hex" | grep -qiE '^[0-9a-f]{64}$'; then
+  echo "bytes32-decode: input must be exactly 32 hex bytes (64 hex chars)" >&2
+  exit 2
+fi
+
+# Convert pairs to bytes; trim trailing NULs
+out=$(echo -n "$hex" | xxd -r -p | tr -d '\0')
+
+# If the result still has non-printable chars (other than newline/tab), warn
+if echo -n "$out" | LC_ALL=C grep -qP '[^\x20-\x7E\t\n]'; then
+  echo "bytes32-decode: warning: result contains non-printable bytes" >&2
+fi
+
+echo "$out"
